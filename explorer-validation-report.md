@@ -4,7 +4,7 @@
 |---|---|
 | Explorer | MoonKAM Photo Explorer |
 | Live | https://wayback-labs.sf.archive.org/moonkam/ |
-| Repository | https://github.com/internetarchivecanada/moonkam, commit `800f7e2dce` (first run at `ebc7254f02`) |
+| Repository | https://github.com/internetarchivecanada/moonkam, commit `8f67586` (first run at `ebc7254f02`) |
 | Date | 2026-12-02 |
 | Checker | explorer-checks 2026.11.30.1 (axe-core 4.14.1, html5lib, ruff, bandit, pip-audit, headless Chromium) |
 | Pages checked | `public/` (index), `public/?group=1`, `public/about.html`, `public/p/a1-2012092-110154080.html` (built site copied from the studio) |
@@ -18,7 +18,7 @@
 | Code validity | 0 | none |
 | Best practices: missing element | not checked (`/explorer-design-checker` not run); the "Last updated" advisory was fixed in 800f7e2 | none |
 
-Status after fixes: **all three checks pass** (re-run 2026-12-02 at 800f7e2).
+Status after fixes: **all three checks pass** (re-run 2026-12-02 at 8f67586, with the footer accessibility statement).
 
 ## Findings
 
