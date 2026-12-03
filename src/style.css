@@ -17,12 +17,14 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
 .skip:focus { left: 1rem; }
 code { font-size: .88em; word-break: break-all; }
 
-header.site { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1.5rem;
-  padding: .9rem clamp(16px, 4vw, 40px); border-bottom: 1px solid var(--line); background: var(--surface); }
-.brand { font-weight: 700; font-size: 1.1rem; color: var(--text); text-decoration: none; display: flex; align-items: center; gap: .55rem; }
-.moon-dot { width: 1.1rem; height: 1.1rem; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff 0, #cfcac0 45%, #8f8a80 100%); box-shadow: inset -3px -2px 0 rgba(0,0,0,.25); }
+header.site { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem;
+  padding: .7rem clamp(16px, 4vw, 40px); background: #1d1d1f; color: #fff; }
+header.site .ia { display: flex; }
+header.site .ia img { display: block; width: 36px; height: 36px; }
+.brand { font-weight: 700; font-size: 1.1rem; color: #fff; text-decoration: none; margin-right: auto; }
 header.site nav { display: flex; gap: 1.2rem; }
-header.site nav a { color: var(--text); text-decoration: none; font-weight: 500; }
+header.site nav a { color: #fff; text-decoration: none; font-weight: 500; }
+header.site a:focus-visible { outline-color: #8ab4ff; }
 header.site nav a:hover { text-decoration: underline; }
 
 main, footer.site { overflow-wrap: anywhere; }
@@ -47,6 +49,12 @@ main { max-width: 1280px; margin: 0 auto; padding: 1.5rem clamp(16px, 4vw, 40px)
 .grid img { display: block; width: 100%; height: auto; aspect-ratio: 720 / 486; background: #000; }
 .cap { display: block; padding: .45rem .6rem; font-size: .84rem; line-height: 1.35; }
 .more { text-align: center; margin-top: 1.5rem; }
+.days { margin: 0 0 1.2rem; }
+.days h2 { font-size: .82rem; font-weight: 600; color: var(--muted); margin: 0 0 .3rem; }
+.days ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .4rem; }
+.days li a { display: inline-block; padding: .3rem .6rem; border: 1px solid var(--control-border); border-radius: 999px; text-decoration: none; font-weight: 600; }
+.days li span { color: var(--muted); font-size: .85rem; }
+.daylist li { margin: .3rem 0; }
 
 .photo h1 { font-size: clamp(1.3rem, 3vw, 1.8rem); margin: 0 0 .6rem; }
 .pager { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: .8rem; font-weight: 600; }
@@ -73,3 +81,4 @@ main { max-width: 1280px; margin: 0 auto; padding: 1.5rem clamp(16px, 4vw, 40px)
 
 footer.site { border-top: 1px solid var(--line); padding: 1.2rem clamp(16px, 4vw, 40px) 2rem; color: var(--muted); font-size: .85rem; }
 footer.site p { max-width: 1280px; margin: 0 auto .4rem; }
+.prose code { white-space: nowrap; }

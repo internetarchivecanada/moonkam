@@ -27,9 +27,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PUB = ROOT / "public"
 DATA = ROOT / "data"
-REPO = "https://github.com/swapniltamse/moonkam-archive"
-RELEASE = REPO + "/releases/tag/v1.0"
-ASSET_VER = "3"
+SITE = "https://wayback-labs.sf.archive.org/moonkam/"
+TITLE = "MoonKAM Photo Explorer"
+# The source material is linked through its Wayback Machine copies (saved 2026-12-03 UTC), not GitHub.
+WB = "https://web.archive.org/web/"
+UPSTREAM = "https://github.com/swapniltamse/moonkam-archive"
+REPO = WB + "20261203013326/" + UPSTREAM
+RELEASE = WB + "20261203013326/" + UPSTREAM + "/releases/tag/v1.0"
+README_WB = WB + "20261203013408/" + UPSTREAM + "/blob/main/README.md"
+SITE_WB = WB + "20261203013028/https://grail.swapniltamse.com/"
+MAP_WB = WB + "2026/https://grail.swapniltamse.com/moonkam/map/"
+ARTICLE_WB = WB + "20261202133241/https://americanbazaaronline.com/2026/12/02/indian-american-engineer-nasa-moon-photos-493562/"
+FEEDBACK = "mailto:info@archive.org?subject=MoonKAM%20Photo%20Explorer"
+ASSET_VER = "4"
 
 CRAFT = {"GRAIL-A (Ebb)": ("A", "Ebb"), "GRAIL-B (Flow)": ("B", "Flow")}
 GROUPS = {"1": "Shown in the 2012 public gallery", "2": "Request known", "3": "Not yet identified"}
@@ -195,8 +205,9 @@ def head(title, desc, depth, extra=""):
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="site">
-  <a class="brand" href="{up}index.html"><span class="moon-dot" aria-hidden="true"></span>MoonKAM Photo Explorer</a>
-  <nav aria-label="Site"><a href="{up}index.html">Photos</a><a href="{up}about.html">About</a></nav>
+  <a class="ia" href="https://archive.org/"><img src="{up}assets/internet-archive.png" width="36" height="36" alt="Internet Archive"></a>
+  <a class="brand" href="{up}index.html">MoonKAM Photo Explorer</a>
+  <nav aria-label="Site"><a href="{up}index.html">Photos</a><a href="{up}d/">Days</a><a href="{up}about.html">About</a></nav>
 </header>
 """
 
@@ -211,10 +222,11 @@ def foot(depth):
     built = (f'<time datetime="{BUILT.isoformat()}">{BUILT.strftime("%B %-d, %Y, %-I:%M %p")} '
              f'{BUILT.strftime("%Z")}</time>')
     return f"""<footer class="site">
+  <p>A Wayback Machine Labs experiment, Internet Archive; not an official NASA publication.</p>
   <p>Photos: NASA / Caltech-JPL / MIT / Sally Ride Science, GRAIL MoonKAM, 2012 (public domain).
-  Recovered and catalogued in 2026 by Swapnil Tamse (<a href="https://github.com/swapniltamse/moonkam-archive">moonkam-archive</a>, catalogue CC BY 4.0).
-  Moon map: NASA Scientific Visualization Studio, CGI Moon Kit (LRO data).
-  An independent explorer from the Internet Archive; not affiliated with or endorsed by NASA.</p>
+  Recovered and catalogued in 2026 by Swapnil Tamse (catalogue CC BY 4.0).
+  Moon map: NASA Scientific Visualization Studio, CGI Moon Kit (LRO data).</p>
+  <p>Feedback? <a href="{FEEDBACK}">Email us</a></p>
   <p>Last updated {built}</p>
 <!-- explorer-checks:note -->
 <p class="explorer-checks-note" style="font-size:clamp(0.8333rem, 0.875em, 1rem);margin:1em 0 0">
@@ -312,12 +324,12 @@ def photo_page(r, prev, nxt, day_rows):
     if r["group"] == "1":
         rows.append(("2012 gallery", f"Orbit {esc(r['orbit'])}, image {esc(r['image_no'])}" + (" (Emily Dickinson Elementary, Bozeman, Montana)" if r["album"] == "emily_dickinson" else "")))
     rows.append(("Catalogue status", esc(GROUPS[r["group"]])))
-    rows.append(("Original file", f"<code>{esc(r['file'])}</code> in <a href=\"{RELEASE}\">the v1.0 release</a>"))
+    rows.append(("Original file", f"<code>{esc(r['file'])}</code> in <a href=\"{RELEASE}\">the recovered collection's release v1.0</a> (Wayback Machine copy)"))
     dl = "".join(f"<tr><th scope=\"row\">{k}</th><td>{v}</td></tr>" for k, v in rows)
     pos = day_rows.index(r) + 1
     nav = []
     nav.append(f'<a rel="prev" href="{prev["id"]}.html">← Earlier</a>' if prev else '<span></span>')
-    nav.append(f'<a href="../index.html?day={r["t_true"].date().isoformat()}#p-{r["id"]}">Picture {pos:,} of {len(day_rows):,} that day</a>')
+    nav.append(f'<a href="../d/{r["t_true"].date().isoformat()}.html#p-{r["id"]}">Picture {pos:,} of {len(day_rows):,} on {r["t_true"].strftime("%-d %B")}</a>')
     nav.append(f'<a rel="next" href="{nxt["id"]}.html">Later →</a>' if nxt else '<span></span>')
     return head(title + " · MoonKAM", desc, 1) + f"""<main id="main" class="photo">
 <h1>{esc(title)}</h1>
@@ -330,7 +342,7 @@ def photo_page(r, prev, nxt, day_rows):
     {moon_svg(r)}
     {moon_svg(r, zoom=True)}
     <p class="small">The outline is the computed ground area of the picture and the dot is its centre, from the footprint model in
-    <a href="{REPO}#footprints-added-nov-2026-terrain-version-nov-17">moonkam-archive</a> (NASA navigation and pointing data, LRO terrain).
+    <a href="{README_WB}">Swapnil Tamse's catalogue</a> (NASA navigation and pointing data, LRO terrain).
     The model's tested error is about 1 to 5 km; it has not been peer reviewed.</p>
     <p><a class="btn" href="../img/{r['id']}.jpg" download>Download JPEG</a></p>
   </div>
@@ -343,6 +355,7 @@ def index_page(rows, days):
     n = len(rows)
     ebb = sum(r["craft"] == "A" for r in rows)
     first, last = rows[0]["t_true"], rows[-1]["t_true"]
+    day_links = "".join(f'<li><a href="d/{d.isoformat()}.html">{d.strftime("%-d %b")}</a> <span>{c:,}</span></li>' for d, c in days)
     day_opts = "".join(f'<option value="{d.isoformat()}">{d.strftime("%a %-d %b %Y")} ({c:,})</option>' for d, c in days)
     return head("MoonKAM Photo Explorer", f"Browse {n:,} photos of the Moon that middle-school students requested from NASA's GRAIL spacecraft in 2012.", 0,
                 '<script src="assets/app.js?v=' + ASSET_VER + '" defer></script>\n') + f"""<main id="main">
@@ -352,6 +365,7 @@ def index_page(rows, days):
   The program's public gallery went offline and most of its pictures were lost from the web. These {n:,} pictures were recovered in 2026
   from a mission backup drive. They were taken between {first.strftime('%-d %B')} and {last.strftime('%-d %B %Y')}: {ebb:,} by Ebb and {n-ebb:,} by Flow.
   <a href="about.html">How they were recovered</a>.</p>
+  <nav class="days" aria-label="Photos by day"><h2>By day</h2><ul>{day_links}</ul></nav>
 </section>
 <form class="filters" id="filters" role="search" aria-label="Filter photos">
   <label>Day<select name="day"><option value="">All days</option>{day_opts}</select></label>
@@ -367,9 +381,41 @@ def index_page(rows, days):
 <p id="count" class="count" aria-live="polite">{n:,} photos</p>
 <ol id="grid" class="grid"></ol>
 <p class="more"><button id="more" class="btn" type="button" hidden>Show more</button></p>
-<noscript><p>The photo grid needs JavaScript. Each photo also has its own page; start with <a href="p/{rows[0]['id']}.html">the first one</a> and step through.</p></noscript>
+<noscript><p>The filterable grid needs JavaScript. Without it, browse <a href="d/">the photos day by day</a>.</p></noscript>
 </main>
 """ + foot(0)
+
+
+def day_index_page(days):
+    items = "".join(f'<li><a href="{d.isoformat()}.html">{d.strftime("%A %-d %B %Y")}</a>: {c:,} photos</li>' for d, c in days)
+    return head("Photos by day · " + TITLE, "MoonKAM photos of the Moon, listed by the day they were taken in 2012.", 1) + f"""<main id="main" class="prose">
+<h1>Photos by day</h1>
+<ul class="daylist">{items}</ul>
+</main>
+""" + foot(1)
+
+
+def day_page(d, rows, prev_d, next_d):
+    lis = "".join(f'<li id="p-{r["id"]}"><a href="../p/{r["id"]}.html"><img src="../th/{r["id"]}.jpg" width="360" height="243" loading="lazy" decoding="async" alt="{esc(alt_text(r))}">'
+                  f'<span class="cap">{r["t_true"].strftime("%H:%M")} · {r["craft_name"]}{" " + esc(r["cam"]) if r["cam"] else ""}'
+                  f'{" · " + esc(r["feat"]) if r["feat"] and r["lon"] is not None else ""}</span></a></li>' for r in rows)
+    nav = [f'<a rel="prev" href="{prev_d.isoformat()}.html">← {prev_d.strftime("%-d %B")}</a>' if prev_d else "<span></span>",
+           '<a href="./">All days</a>',
+           f'<a rel="next" href="{next_d.isoformat()}.html">{next_d.strftime("%-d %B")} →</a>' if next_d else "<span></span>"]
+    title = d.strftime("%A %-d %B %Y")
+    return head(f"{title} · {TITLE}", f"{len(rows):,} MoonKAM photos of the Moon taken on {title} (UTC).", 1) + f"""<main id="main">
+<h1>{title}</h1>
+<p class="count">{len(rows):,} photos, in the order they were taken (UTC). <a href="../index.html?day={d.isoformat()}">Filter this day</a></p>
+<nav class="pager" aria-label="Other days">{"".join(nav)}</nav>
+<ol class="grid">{lis}</ol>
+</main>
+""" + foot(1)
+
+
+def sitemap(rows, days):
+    urls = ["", "about.html", "d/"] + [f"d/{d.isoformat()}.html" for d, _ in days] + [f"p/{r['id']}.html" for r in rows]
+    body = "".join(f"<url><loc>{SITE}{u}</loc></url>" for u in urls)
+    return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>\n'
 
 
 def about_page(rows):
@@ -378,6 +424,9 @@ def about_page(rows):
     g2 = sum(r["group"] == "2" for r in rows)
     return head("About · MoonKAM Photo Explorer", "Where these MoonKAM photos came from and how they were recovered.", 0) + f"""<main id="main" class="prose">
 <h1>About these photos</h1>
+<p>This explorer makes the recovered MoonKAM pictures easy to browse: by day, spacecraft, camera and place on the Moon,
+each with its own page. It was built at the Internet Archive so the collection, rescued with help from Wayback Machine copies of
+the lost gallery, can be seen and checked by anyone.</p>
 
 <h2>MoonKAM</h2>
 <p>MoonKAM (Moon Knowledge Acquired by Middle school students) was the education part of NASA's GRAIL mission, which mapped the
@@ -386,8 +435,8 @@ Classes picked places on the Moon, sent requests, and got the pictures back thro
 at UC San Diego. That gallery later went offline.</p>
 
 <h2>How the pictures came back</h2>
-<p>Swapnil Tamse recovered this set in 2026. According to his project's README (read 2 December 2026) and an
-<a href="https://web.archive.org/web/20261202133241/https://americanbazaaronline.com/2026/12/02/indian-american-engineer-nasa-moon-photos-493562/">American Bazaar article of 2 December 2026</a>:</p>
+<p>Swapnil Tamse recovered this set in 2026. According to <a href="{README_WB}">his project's README</a> (read 2 December 2026) and an
+<a href="{ARTICLE_WB}">American Bazaar article of 2 December 2026</a>:</p>
 <ul>
 <li>Wayback Machine copies of the old gallery pages gave 181 original file names, each with an orbit, an image number and a capture time.</li>
 <li>The pictures themselves came from a backup drive kept by Chris Leong, MoonKAM's former technical lead; Margaret King at Sally Ride Science made the connection.</li>
@@ -409,20 +458,40 @@ the model works it out from where the sky appears, and pictures with no sky are 
 
 <h2>Sources and copies</h2>
 <ul>
-<li>Photos, catalogue and footprints: <a href="{REPO}">github.com/swapniltamse/moonkam-archive</a>, <a href="{RELEASE}">release v1.0</a>.
-Saved in the Wayback Machine on 3 December 2026 (UTC): the repository pages, all eight release files (sizes checked against GitHub) and the project site
-<a href="https://web.archive.org/web/2026/https://grail.swapniltamse.com/">grail.swapniltamse.com</a>, including its
-<a href="https://web.archive.org/web/2026/https://grail.swapniltamse.com/moonkam/map/">Moon map</a>.</li>
+<li>Photos, catalogue and footprints: the recovered collection published by Swapnil Tamse,
+<a href="{RELEASE}">release v1.0</a> (<a href="{REPO}">project page</a>), as saved in the Wayback Machine on 3 December 2026 (UTC).
+All eight release files were saved and their sizes checked against the originals. His project site,
+<a href="{SITE_WB}">grail.swapniltamse.com</a>, with its <a href="{MAP_WB}">Moon map</a>, was saved the same day.</li>
 <li>Copies of the catalogue used here: <a href="data/moonkam_catalogue_public.csv">catalogue CSV</a>,
 <a href="data/moonkam_footprints.csv">footprints CSV</a> (CC BY 4.0, Swapnil Tamse).</li>
-<li>Pictures on this site are JPEG copies of the original 720 × 486 BMP files. For the originals, use the release zips.</li>
+<li>Pictures on this site are JPEG copies of the original 720 × 486 BMP files. The originals are in the release's zip files.</li>
+<li>The <a href="https://web.archive.org/">Wayback Machine</a> is a service of the <a href="https://archive.org/">Internet Archive</a>.</li>
 </ul>
+
+<h2>Dates, counts and what is left out</h2>
+<ul>
+<li>The pictures were taken between {rows[0]["t_true"].strftime("%-d %B")} and {rows[-1]["t_true"].strftime("%-d %B %Y")} (UTC), on {len({r["t_true"].date() for r in rows})} days.</li>
+<li>Counts are from release v1.0 of the catalogue, read on 2 December 2026, and the footprints file of 17 November 2026.</li>
+<li>Left out: the pictures with students' names (withheld from the public release), the 7 <code>.bin</code> files, and any MoonKAM
+pictures not on the recovered backup drive. Pictures from the mission's last day, 17 December 2012, are not in this set.</li>
+</ul>
+
+<h2>How it was built</h2>
+<p>Python turns the catalogue into static HTML pages and converts each BMP to JPEG with Pillow; a small JavaScript file filters the photo grid.</p>
+<p>This site was made by Claude, an AI model made by Anthropic, working in Claude Code at the direction of Mark Graham
+(Internet Archive). Mark Graham decided what it should be and what it should cover; Claude did the research and wrote the code.</p>
+
+<h2>Accessibility</h2>
+<p>Meets WCAG 2.2 Level AA accessibility (and WCAG 2.1 AA and 2.0 AA), checked
+<time datetime="{A11Y_CHECKED.isoformat()}">{A11Y_CHECKED.strftime("%B %-d, %Y")}</time> by automated tests and manual review.</p>
+
+<h2>Web archives</h2>
+<p>Web archives are welcome to capture this site. If your crawler has trouble capturing it, contact info@archive.org.</p>
 
 <h2>Rights</h2>
 <p>The pictures are NASA mission material (credit NASA / Caltech-JPL / MIT / Sally Ride Science). The catalogue and footprints are
-CC BY 4.0, credit Swapnil Tamse. The Moon map is from NASA's Scientific Visualization Studio CGI Moon Kit. This explorer is an
-independent Internet Archive project and is not affiliated with or endorsed by NASA. Code:
-<a href="https://github.com/internetarchivecanada/moonkam">github.com/internetarchivecanada/moonkam</a>.</p>
+CC BY 4.0, credit Swapnil Tamse. The Moon map is from NASA's Scientific Visualization Studio CGI Moon Kit. This explorer is a
+Wayback Machine Labs experiment from the Internet Archive and is not affiliated with or endorsed by NASA.</p>
 </main>
 """ + foot(0)
 
@@ -433,7 +502,7 @@ def main():
     ap.add_argument("--moon", help="equirectangular Moon map image")
     a = ap.parse_args()
     rows = load()
-    for d in ("p", "data", "assets"):
+    for d in ("p", "d", "data", "assets"):
         (PUB / d).mkdir(parents=True, exist_ok=True)
     have = convert_images(rows, a.src) if a.src else {r["id"] for r in rows if (PUB / "th" / f"{r['id']}.jpg").exists()}
     if a.moon:
@@ -441,7 +510,7 @@ def main():
     rows = [r for r in rows if r["id"] in have] if have else rows
     if len(have) < len(load()):
         print(f"warning: only {len(have)} photos have images; pages built for those", file=sys.stderr)
-    for f in ("style.css", "app.js"):
+    for f in ("style.css", "app.js", "internet-archive.png"):
         shutil.copy(ROOT / "src" / f, PUB / "assets" / f)
     for f in ("moonkam_catalogue_public.csv", "moonkam_footprints.csv"):
         shutil.copy(DATA / f, PUB / "data" / f)
@@ -456,6 +525,12 @@ def main():
     days = [(d, len(v)) for d, v in sorted(by_day.items())]
     (PUB / "index.html").write_text(index_page(rows, days))
     (PUB / "about.html").write_text(about_page(rows))
+    dl = [d for d, _ in days]
+    for i, d in enumerate(dl):
+        (PUB / "d" / f"{d.isoformat()}.html").write_text(
+            day_page(d, by_day[d], dl[i - 1] if i else None, dl[i + 1] if i + 1 < len(dl) else None))
+    (PUB / "d" / "index.html").write_text(day_index_page(days))
+    (PUB / "sitemap.xml").write_text(sitemap(rows, days))
 
     # compact data for the grid: one array per photo
     fields = ["id", "t", "day", "craft", "cam", "view", "feat", "group", "alt"]
