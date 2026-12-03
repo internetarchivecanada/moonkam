@@ -14,7 +14,14 @@ Outputs (public/)
 Images are converted only when the output file is missing, so re-runs are cheap.
 Run:  python3 tools/build.py --src ~/moonkam-src/unzipped --moon ~/moonkam-src/lroc_color_poles_2k.tif
 """
-import argparse, csv, datetime as dt, html, json, os, re, shutil, sys
+import argparse
+import csv
+import datetime as dt
+import html
+import json
+import re
+import shutil
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,6 +58,37 @@ def photo_id(row):
     return f"{letter}{cam}-{t[:7]}-{t[7:]}"
 
 
+UTC_RE = re.compile(r"\d{4}-\d{3}-\d\d:\d\d:\d\d\.\d{3}")
+ID_RE = re.compile(r"[ab][1-4]?-\d{7}-\d{9}")
+REQUEST_RE = re.compile(r"[0-9A-Z]{13}")
+CAMERAS = {"", "CAM1", "CAM2", "CAM3", "CAM4"}
+STATUSES = {"", "footprint", "partial: horizon or sky in frame"}
+
+
+def check_row(n, r, f):
+    """Stop the build if a catalogue or footprint row does not have the expected shape."""
+    problems = []
+    if r["spacecraft"] not in CRAFT:
+        problems.append(f"spacecraft {r['spacecraft']!r}")
+    if r["camera"] not in CAMERAS or f.get("camera", "") not in CAMERAS:
+        problems.append(f"camera {r['camera']!r}/{f.get('camera', '')!r}")
+    if not UTC_RE.fullmatch(r["captured_utc"]):
+        problems.append(f"captured_utc {r['captured_utc']!r}")
+    if not REQUEST_RE.fullmatch(r["request_code"]):
+        problems.append(f"request_code {r['request_code']!r}")
+    if r["group"][:1] not in GROUPS:
+        problems.append(f"group {r['group']!r}")
+    if f.get("status", "") not in STATUSES:
+        problems.append(f"status {f.get('status')!r}")
+    for k in ("orbit", "image_no"):
+        if r[k] and not r[k].isdigit():
+            problems.append(f"{k} {r[k]!r}")
+    if not problems and not ID_RE.fullmatch(photo_id(r)):
+        problems.append(f"id {photo_id(r)!r}")
+    if problems:
+        sys.exit(f"catalogue row {n} ({r['filename']}): unexpected " + ", ".join(problems))
+
+
 def fnum(v, nd=None):
     if v in ("", None):
         return None
@@ -59,13 +97,16 @@ def fnum(v, nd=None):
 
 
 def load():
-    cat = list(csv.DictReader(open(DATA / "moonkam_catalogue_public.csv", newline="")))
-    fp = {r["filename"]: r for r in csv.DictReader(open(DATA / "moonkam_footprints.csv", newline=""))}
+    with open(DATA / "moonkam_catalogue_public.csv", newline="") as fh:
+        cat = list(csv.DictReader(fh))
+    with open(DATA / "moonkam_footprints.csv", newline="") as fh:
+        fp = {r["filename"]: r for r in csv.DictReader(fh)}
     rows = []
-    for r in cat:
+    for n, r in enumerate(cat, start=2):  # start=2: line number in the CSV, after the header
         if r["filename"].endswith(".bin"):
             continue  # 7 small .bin files; each has a .bmp of the same frame (same name and time)
         f = fp.get(r["filename"], {})
+        check_row(n, r, f)
         t_file = parse_utc(r["captured_utc"])
         off = fnum(f.get("clock_offset_s")) or 0.0
         t_true = t_file + dt.timedelta(seconds=off)
@@ -113,7 +154,8 @@ def convert_images(rows, src):
             continue
         p = index.get(r["file"])
         if not p:
-            missing.append(r["file"]); continue
+            missing.append(r["file"])
+            continue
         im = Image.open(p).convert("RGB")
         im.save(big, "JPEG", quality=90, optimize=True, progressive=True)
         w = 360
@@ -193,7 +235,7 @@ def moon_svg(r, zoom=False):
     parts = []
     c = r["corners"]
     if len(c) == 4 and max(p[0] for p in c) - min(p[0] for p in c) < 180:
-        pts = " ".join("%.2f,%.2f" % xy(*p) for p in c)
+        pts = " ".join("{:.2f},{:.2f}".format(*xy(*p)) for p in c)
         parts.append(f'<polygon points="{pts}" class="fp"/>')
     if r["lon"] is not None:
         x, y = xy(r["lon"], r["lat"])
@@ -216,7 +258,7 @@ def moon_svg(r, zoom=False):
         parts = [p.replace('r="5"', 'r="1.2"').replace('r="1.6"', 'r=".4"').replace('stroke-width', 'data-sw') for p in parts]
     return f"""<svg class="locator{' zoom' if zoom else ''}" viewBox="{vb}" preserveAspectRatio="none" role="img" aria-label="{esc(label)}">
 <image href="../assets/moon.jpg" x="0" y="0" width="{W}" height="{H}" preserveAspectRatio="none"/>
-<g class="grid">{''.join(f'<line x1="{(l+180)/360*W:.1f}" y1="0" x2="{(l+180)/360*W:.1f}" y2="{H}"/>' for l in range(-150,181,30))}{''.join(f'<line x1="0" y1="{(90-b)/180*H:.1f}" x2="{W}" y2="{(90-b)/180*H:.1f}"/>' for b in range(-60,61,30))}</g>
+<g class="grid">{''.join(f'<line x1="{(lon+180)/360*W:.1f}" y1="0" x2="{(lon+180)/360*W:.1f}" y2="{H}"/>' for lon in range(-150,181,30))}{''.join(f'<line x1="0" y1="{(90-b)/180*H:.1f}" x2="{W}" y2="{(90-b)/180*H:.1f}"/>' for b in range(-60,61,30))}</g>
 {''.join(parts)}
 </svg>"""
 
@@ -236,9 +278,9 @@ def alt_text(r):
 def photo_page(r, prev, nxt, day_rows):
     title = f"{r['craft_name']}{' camera ' + r['cam'] if r['cam'] else ''}, {r['t_true'].strftime('%-d %b %Y %H:%M:%S')} UTC"
     desc = f"MoonKAM student photo of the Moon taken by GRAIL {r['craft_name']} on {r['t_true'].strftime('%-d %B %Y')}" + (f", near {r['feat']}." if r["feat"] else ".")
-    cam_line = r["cam"] or "unknown"
+    cam_line = esc(r["cam"] or "unknown")
     if r["craft"] == "B" and r["cam_source"]:
-        cam_line = f"{r['cam'] or '?'} ({esc(r['cam_source'])})"
+        cam_line = f"{esc(r['cam'] or '?')} ({esc(r['cam_source'])})"
     rows = [
         ("Spacecraft", f"GRAIL-{r['craft']} ({r['craft_name']})"),
         ("Camera", cam_line),
