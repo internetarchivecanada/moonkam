@@ -227,6 +227,8 @@ def foot(depth):
   Recovered and catalogued in 2026 by Swapnil Tamse (catalogue CC BY 4.0).
   Moon map: NASA Scientific Visualization Studio, CGI Moon Kit (LRO data).</p>
   <p>Feedback? <a href="{FEEDBACK}">Email us</a></p>
+  <p>This site was made by Claude, an AI model made by Anthropic, working in Claude Code at the direction of Mark Graham
+  (Internet Archive). Mark Graham decided what it should be and what it should cover; Claude did the research and wrote the code.</p>
   <p>Last updated {built}</p>
 <!-- explorer-checks:note -->
 <p class="explorer-checks-note" style="font-size:clamp(0.8333rem, 0.875em, 1rem);margin:1em 0 0">

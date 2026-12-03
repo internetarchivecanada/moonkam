@@ -1,11 +1,13 @@
 # Security and accessibility checks
 
-**Status: passing.** All three checks passed on 2026-12-02 at commit `286385fa6f`. Nothing is open. Advisory items below are optional.
+**Status: passing.** All three checks passed on 2026-12-02 at commit `4236ca41de`. Nothing is open. Advisory items below are optional.
+
+> The checkout had uncommitted changes when this ran, so it describes a working tree, not a commit.
 
 | | |
 |---|---|
 | Explorer | https://github.com/internetarchivecanada/moonkam |
-| Commit | `286385fa6f` on `explorer-checks` |
+| Commit | `4236ca41de` on `main` |
 | Date | 2026-12-02 |
 | Pages checked | `public/`, `public/about.html`, `public/p/a1-2012092-110154080.html`, `public/d/2012-03-15.html`, `public/d/`, `public/?group=1` |
 | Served from | repository root, served locally |
@@ -26,7 +28,7 @@
 
 ## Standards met
 
-Checked December 2, 2026 at commit `286385fa6f`, on the pages listed above:
+Checked December 2, 2026 at commit `4236ca41de`, on the pages listed above:
 
 - **WCAG 2.2 Level AA**: every Level A and AA success criterion, by automated tests and a manual review of each criterion (checklists under each check below).
 - **WCAG 2.1 Level AA** and **WCAG 2.0 Level AA**, which WCAG 2.2 includes. 4.1.1 Parsing, dropped from 2.2 but still in 2.0 and 2.1, is covered by the code validity check (no HTML parse errors, no duplicate ids).
@@ -171,4 +173,4 @@ Optional. These items never block a pass.
 |---|---|---|---|---|---|
 | `S-6b42ed` | security | No content-security-policy header | `https://wayback-labs.sf.archive.org/moonkam/` | A02:2025 · ASVS V3 | Set it; it limits the damage of any XSS that gets through; a <meta http-equiv> CSP works on static hosts. |
 
-<!-- explorer-checks:state {"passing": true, "date": "2026-12-02", "commit": "286385fa6f04b1c21ab4ae129a7bc68f5f6b9cd5", "open": [], "titles": {}} -->
+<!-- explorer-checks:state {"passing": true, "date": "2026-12-02", "commit": "4236ca41ded7afe9e511334b1c666bb58d30e839", "open": [], "titles": {}} -->
