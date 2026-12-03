@@ -18,10 +18,12 @@ import argparse
 import csv
 import datetime as dt
 import html
+import itertools
 import json
 import re
 import shutil
 import sys
+import urllib.parse
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -39,7 +41,7 @@ SITE_WB = WB + "20261203013028/https://grail.swapniltamse.com/"
 MAP_WB = WB + "2026/https://grail.swapniltamse.com/moonkam/map/"
 ARTICLE_WB = WB + "20261202133241/https://americanbazaaronline.com/2026/12/02/indian-american-engineer-nasa-moon-photos-493562/"
 FEEDBACK = "mailto:info@archive.org?subject=MoonKAM%20Photo%20Explorer"
-ASSET_VER = "4"
+ASSET_VER = "7"
 
 CRAFT = {"GRAIL-A (Ebb)": ("A", "Ebb"), "GRAIL-B (Flow)": ("B", "Flow")}
 GROUPS = {"1": "Shown in the 2012 public gallery", "2": "Request known", "3": "Not yet identified"}
@@ -191,8 +193,14 @@ def make_moon(src):
 
 # ---------- page pieces ----------
 
-def head(title, desc, depth, extra=""):
+NAV = [("index.html", "Photos", "photos"), ("map.html", "Map", "map"), ("s/", "Sequences", "seq"),
+       ("d/", "Days", "days"), ("about.html", "About", "about")]
+
+
+def head(title, desc, depth, extra="", active=""):
     up = "../" * depth
+    links = "".join(
+        f'<a href="{up}{href}"{" aria-current=\"page\"" if key == active else ""}>{label}</a>' for href, label, key in NAV)
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -207,7 +215,7 @@ def head(title, desc, depth, extra=""):
 <header class="site">
   <a class="ia" href="https://archive.org/"><img src="{up}assets/internet-archive.png" width="36" height="36" alt="Internet Archive"></a>
   <a class="brand" href="{up}index.html">MoonKAM Photo Explorer</a>
-  <nav aria-label="Site"><a href="{up}index.html">Photos</a><a href="{up}d/">Days</a><a href="{up}about.html">About</a></nav>
+  <nav aria-label="Site">{links}</nav>
 </header>
 """
 
@@ -304,7 +312,27 @@ def alt_text(r):
     return s
 
 
-def photo_page(r, prev, nxt, day_rows):
+FEATURED = "a3-2012075-000806581"  # 2012 gallery image 50, Emily Dickinson Elementary
+STRIP_HALF = 6  # frames shown either side of the current one on a photo page
+
+
+def short_place(r):
+    return r["feat"] if r["feat"] and r["lon"] is not None else ("horizon or space" if not r["surface_only"] else "")
+
+
+def thumb_li(r, up, extra_cap="", current=False):
+    cap = f'{r["t_true"].strftime("%H:%M")} · {r["craft_name"]}{" " + esc(r["cam"]) if r["cam"] else ""}'
+    place = short_place(r)
+    if place:
+        cap += " · " + esc(place)
+    if extra_cap:
+        cap = extra_cap
+    cur = ' aria-current="true"' if current else ""
+    return (f'<li id="p-{r["id"]}"><a href="{up}p/{r["id"]}.html"{cur}><img src="{up}th/{r["id"]}.jpg" width="360" height="243" '
+            f'loading="lazy" decoding="async" alt="{esc(alt_text(r))}"><span class="cap">{cap}</span></a></li>')
+
+
+def photo_page(r, prev, nxt, day_rows, seq):
     title = f"{r['craft_name']}{' camera ' + r['cam'] if r['cam'] else ''}, {r['t_true'].strftime('%-d %b %Y %H:%M:%S')} UTC"
     desc = f"MoonKAM student photo of the Moon taken by GRAIL {r['craft_name']} on {r['t_true'].strftime('%-d %B %Y')}" + (f", near {r['feat']}." if r["feat"] else ".")
     cam_line = esc(r["cam"] or "unknown")
@@ -329,68 +357,291 @@ def photo_page(r, prev, nxt, day_rows):
     rows.append(("Original file", f"<code>{esc(r['file'])}</code> in <a href=\"{RELEASE}\">the recovered collection's release v1.0</a> (Wayback Machine copy)"))
     dl = "".join(f"<tr><th scope=\"row\">{k}</th><td>{v}</td></tr>" for k, v in rows)
     pos = day_rows.index(r) + 1
-    nav = []
-    nav.append(f'<a rel="prev" href="{prev["id"]}.html">← Earlier</a>' if prev else '<span></span>')
-    nav.append(f'<a href="../d/{r["t_true"].date().isoformat()}.html#p-{r["id"]}">Picture {pos:,} of {len(day_rows):,} on {r["t_true"].strftime("%-d %B")}</a>')
-    nav.append(f'<a rel="next" href="{nxt["id"]}.html">Later →</a>' if nxt else '<span></span>')
-    return head(title + " · MoonKAM", desc, 1) + f"""<main id="main" class="photo">
-<h1>{esc(title)}</h1>
-<nav class="pager" aria-label="Neighbouring photos">{''.join(nav)}</nav>
-<figure class="big"><img src="../img/{r['id']}.jpg" width="720" height="486" alt="{esc(alt_text(r))}"></figure>
+    day = r["t_true"].date()
+    prev_a = f'<a id="prev" rel="prev" href="{prev["id"]}.html">← Earlier</a>' if prev else '<span id="prev"></span>'
+    next_a = f'<a id="next" rel="next" href="{nxt["id"]}.html">Later →</a>' if nxt else '<span id="next"></span>'
+    ctx = f'<a id="ctx" href="../d/{day.isoformat()}.html#p-{r["id"]}">Picture {pos:,} of {len(day_rows):,} on {day.strftime("%-d %B")}</a>'
+    key = []
+    if r["feat"] and r["lon"] is not None:
+        key.append(f'<li><span>Near</span> {esc(r["feat"])}</li>')
+    key.append(f'<li><span>Where</span> {lonlat(r["lon"], r["lat"])}</li>')
+    key.append(f'<li><span>View</span> {"Moon surface only" if r["surface_only"] else "Horizon or space in view"}</li>')
+    if r["group"] == "1":
+        key.append(f'<li><span>2012 gallery</span> image {esc(r["image_no"])}, Emily Dickinson Elementary</li>')
+    # sequence strip: frames around this one
+    frames = seq["rows"]
+    k = frames.index(r)
+    lo, hi = max(0, k - STRIP_HALF), min(len(frames), k + STRIP_HALF + 1)
+    strip = "".join(thumb_li(f, "../", extra_cap=f"{i + 1}", current=(f is r)) for i, f in enumerate(frames[lo:hi], start=lo))
+    seq_title = f"Frame {k + 1} of {len(frames)} in this sequence" if len(frames) > 1 else "A single frame"
+    return head(title + " · MoonKAM", desc, 1, '<script src="../assets/photo.js?v=' + ASSET_VER + '" defer></script>\n') + f"""<main id="main" class="photo" data-id="{r['id']}">
+<section class="stage">
+  <div class="stage-in">
+    <figure class="big" id="figure"><img src="../img/{r['id']}.jpg" width="720" height="486" alt="{esc(alt_text(r))}"></figure>
+    <div class="side">
+      <p class="crumbs"><a href="../d/{day.isoformat()}.html">{day.strftime("%-d %B %Y")}</a> · <a href="../s/{seq['id']}.html">{'Sequence of ' + str(len(frames)) + ' frames' if len(frames) > 1 else 'Single frame'}</a></p>
+      <h1>{esc(title)}</h1>
+      <ul class="keyfacts">{''.join(key)}</ul>
+      <nav class="pager" aria-label="Neighbouring photos">{prev_a}{ctx}{next_a}</nav>
+      <p class="hint" id="hint">Use the ← and → keys to step through photos.</p>
+      <p class="actions"><a class="btn" href="../img/{r['id']}.jpg" download>Download JPEG</a>
+      <button id="fs" class="btn ghost" type="button" hidden>Full screen</button></p>
+    </div>
+  </div>
+</section>
+<section class="seqstrip" aria-labelledby="seqh">
+  <h2 id="seqh">{seq_title}</h2>
+  <ol class="strip">{strip}</ol>
+  <p><a href="../s/{seq['id']}.html">{'Play the whole sequence' if len(frames) > 1 else 'Sequence page'}</a> · request code <code>{esc(r['request'])}</code></p>
+</section>
 <div class="photo-meta">
-  <table class="facts">{dl}</table>
-  <div class="where">
+  <section><h2>Details</h2><table class="facts">{dl}</table></section>
+  <section class="where">
     <h2>Where on the Moon</h2>
     {moon_svg(r)}
     {moon_svg(r, zoom=True)}
     <p class="small">The outline is the computed ground area of the picture and the dot is its centre, from the footprint model in
     <a href="{README_WB}">Swapnil Tamse's catalogue</a> (NASA navigation and pointing data, LRO terrain).
-    The model's tested error is about 1 to 5 km; it has not been peer reviewed.</p>
-    <p><a class="btn" href="../img/{r['id']}.jpg" download>Download JPEG</a></p>
-  </div>
+    The model's tested error is about 1 to 5 km; it has not been peer reviewed. <a href="../map.html">See all photos on the map</a>.</p>
+  </section>
 </div>
 </main>
 """ + foot(1)
 
 
-def index_page(rows, days):
+def index_page(rows, days, seqs):
     n = len(rows)
     ebb = sum(r["craft"] == "A" for r in rows)
     first, last = rows[0]["t_true"], rows[-1]["t_true"]
-    day_links = "".join(f'<li><a href="d/{d.isoformat()}.html">{d.strftime("%-d %b")}</a> <span>{c:,}</span></li>' for d, c in days)
+    byid = {r["id"]: r for r in rows}
+    feat = byid.get(FEATURED, rows[0])
+    gallery = [r for r in rows if r["group"] == "1"]
+    gal = "".join(thumb_li(r, "", extra_cap=f"Image {esc(r['image_no'])} · {r['t_true'].strftime('%-d %b %H:%M')}") for r in gallery)
     day_opts = "".join(f'<option value="{d.isoformat()}">{d.strftime("%a %-d %b %Y")} ({c:,})</option>' for d, c in days)
-    return head("MoonKAM Photo Explorer", f"Browse {n:,} photos of the Moon that middle-school students requested from NASA's GRAIL spacecraft in 2012.", 0,
-                '<script src="assets/app.js?v=' + ASSET_VER + '" defer></script>\n') + f"""<main id="main">
-<section class="intro">
-  <h1>Photos of the Moon, requested by students</h1>
-  <p>In 2012, middle-school classes chose places on the Moon for cameras on NASA's twin GRAIL spacecraft, Ebb and Flow, to photograph.
-  The program's public gallery went offline and most of its pictures were lost from the web. These {n:,} pictures were recovered in 2026
-  from a mission backup drive. They were taken between {first.strftime('%-d %B')} and {last.strftime('%-d %B %Y')}: {ebb:,} by Ebb and {n-ebb:,} by Flow.
-  <a href="about.html">How they were recovered</a>.</p>
-  <nav class="days" aria-label="Photos by day"><h2>By day</h2><ul>{day_links}</ul></nav>
+    return head(TITLE, f"Browse {n:,} photos of the Moon that middle-school students requested from NASA's GRAIL spacecraft in 2012.", 0,
+                '<script src="assets/app.js?v=' + ASSET_VER + '" defer></script>\n', active="photos") + f"""<main id="main" class="home">
+<section class="hero">
+  <div class="hero-in">
+    <div class="hero-text">
+      <h1>Photos of the Moon, requested by students</h1>
+      <p>In 2012, middle-school classes picked places on the Moon for cameras on NASA's twin GRAIL spacecraft, Ebb and Flow,
+      to photograph. The program's gallery later went offline. These pictures were recovered in 2026 from a mission backup drive.</p>
+      <p class="stats"><strong>{n:,}</strong> photos · <strong>{len(seqs)}</strong> sequences · <strong>{len(days)}</strong> days,
+      {first.strftime('%-d %B')} to {last.strftime('%-d %B %Y')} · {ebb:,} by Ebb, {n - ebb:,} by Flow</p>
+      <p class="hero-links"><a class="btn" href="map.html">Explore the map</a> <a class="btn ghost-dark" href="s/">Play a sequence</a>
+      <a href="about.html">How they were recovered</a></p>
+    </div>
+    <figure class="hero-photo">
+      <a href="p/{feat['id']}.html"><img src="img/{feat['id']}.jpg" width="720" height="486" alt="{esc(alt_text(feat))}"></a>
+      <figcaption>Image {esc(feat['image_no'])} in the 2012 gallery, requested by Emily Dickinson Elementary, Bozeman, Montana:
+      the first MoonKAM photo of the lunar surface, according to the recovery project.</figcaption>
+    </figure>
+  </div>
 </section>
-<form class="filters" id="filters" role="search" aria-label="Filter photos">
+<section class="gallery" aria-labelledby="galh">
+  <h2 id="galh">From the 2012 gallery</h2>
+  <p class="sub">The {len(gallery)} recovered photos that can be matched to a numbered picture in the original gallery, all requested by one class.</p>
+  <ol class="strip">{gal}</ol>
+</section>
+<section class="browse" aria-labelledby="allh">
+  <h2 id="allh">All photos</h2>
+  <details class="filterbox" id="filterbox" open>
+  <summary>Filters</summary>
+  <form class="filters" id="filters" role="search" aria-label="Filter photos">
+    <label>Day<select name="day"><option value="">All days</option>{day_opts}</select></label>
+    <label>Spacecraft<select name="craft"><option value="">Both</option><option value="A">Ebb (GRAIL-A)</option><option value="B">Flow (GRAIL-B)</option></select></label>
+    <label>Camera<select name="cam"><option value="">Any</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
+    <label>In the picture<select name="view"><option value="">Anything</option><option value="surface">Moon surface only</option><option value="horizon">Horizon or space visible</option></select></label>
+    <label>Near a crater or feature<input name="feat" list="feats" placeholder="e.g. Tycho" autocomplete="off"></label>
+    <label>Catalogue<select name="group"><option value="">All photos</option><option value="1">Shown in the 2012 gallery</option><option value="12">Request known</option></select></label>
+    <label>Order<select name="sort"><option value="asc">Earliest first</option><option value="desc">Latest first</option></select></label>
+    <button type="reset" class="btn ghost">Clear</button>
+    <datalist id="feats"></datalist>
+  </form>
+  </details>
+  <p id="count" class="count" aria-live="polite">{n:,} photos</p>
+  <ol id="grid" class="grid"></ol>
+  <p class="more"><button id="more" class="btn" type="button" hidden>Show more</button></p>
+  <noscript><p>The filterable grid needs JavaScript. Without it, browse <a href="d/">the photos day by day</a> or <a href="s/">by sequence</a>.</p></noscript>
+</section>
+</main>
+""" + foot(0)
+
+
+# ---------- sequences ----------
+
+SEQ_GAP_S = 600  # a new sequence starts after a gap of more than 10 minutes within one request
+
+
+def make_sequences(rows):
+    groups = {}
+    for r in rows:
+        groups.setdefault((r["craft"], r["cam"], r["request"]), []).append(r)
+    seqs = []
+    for (craft, cam, req), frs in groups.items():
+        frs.sort(key=lambda x: x["t_true"])
+        runs, cur = [], [frs[0]]
+        for a, b in itertools.pairwise(frs):
+            if (b["t_true"] - a["t_true"]).total_seconds() > SEQ_GAP_S:
+                runs.append(cur)
+                cur = []
+            cur.append(b)
+        runs.append(cur)
+        for i, run in enumerate(runs, start=1):
+            sid = f"{craft.lower()}{cam}-{req}" + (f"-{i}" if len(runs) > 1 else "")
+            seqs.append({"id": sid, "rows": run})
+    seqs.sort(key=lambda s: s["rows"][0]["t_true"])
+    for s in seqs:
+        for k, r in enumerate(s["rows"]):
+            r["seq"] = s
+            r["seq_pos"] = k
+    return seqs
+
+
+def seq_label(s):
+    a, b = s["rows"][0], s["rows"][-1]
+    cam = f" camera {a['cam']}" if a["cam"] else ""
+    span = a["t_true"].strftime("%H:%M") + ("–" + b["t_true"].strftime("%H:%M") if len(s["rows"]) > 1 else "")
+    return f"{a['craft_name']}{cam}, {a['t_true'].strftime('%-d %B %Y')}, {span} UTC"
+
+
+def seq_places(s):
+    names = []
+    for r in s["rows"]:
+        p = r["feat"] if r["feat"] and r["lon"] is not None else ""
+        if p and (not names or names[-1] != p):
+            names.append(p)
+    if not names:
+        return "horizon or space"
+    return names[0] if len(names) == 1 else f"{names[0]} to {names[-1]}"
+
+
+def seq_track_svg(s):
+    W, H = 360, 180
+    pts = [((r["lon"] + 180) / 360 * W, (90 - r["lat"]) / 180 * H) for r in s["rows"] if r["lon"] is not None]
+    if not pts:
+        return ""
+    segs, cur = [], [pts[0]]
+    for a, b in itertools.pairwise(pts):
+        if abs(a[0] - b[0]) > W / 2:
+            segs.append(cur)
+            cur = []
+        cur.append(b)
+    segs.append(cur)
+    lines = "".join('<polyline class="track" points="' + " ".join(f"{x:.2f},{y:.2f}" for x, y in sg) + '"/>' for sg in segs)
+    x0, y0 = pts[0]
+    x1, y1 = pts[-1]
+    return f"""<svg class="locator" viewBox="0 0 {W} {H}" role="img" aria-label="Map of the Moon showing the ground track of this sequence, from {lonlat(s['rows'][0]['lon'], s['rows'][0]['lat'])}">
+<image href="../assets/moon.jpg" x="0" y="0" width="{W}" height="{H}" preserveAspectRatio="none"/>
+{lines}<circle cx="{x0:.2f}" cy="{y0:.2f}" r="3" class="ring"/><circle cx="{x1:.2f}" cy="{y1:.2f}" r="2" class="dot"/>
+</svg>"""
+
+
+def seq_page(s, prev_s, next_s):
+    frs = s["rows"]
+    label = seq_label(s)
+    data = [[r["id"], r["t_true"].strftime("%H:%M:%S"), r["feat"] if r["feat"] and r["lon"] is not None else ("horizon or space" if not r["surface_only"] else "")] for r in frs]
+    strip = "".join(thumb_li(r, "../", extra_cap=f"{i} · {r['t_true'].strftime('%H:%M:%S')}") for i, r in enumerate(frs, start=1))
+    nav = [f'<a rel="prev" href="{prev_s["id"]}.html">← Earlier sequence</a>' if prev_s else "<span></span>",
+           '<a href="./">All sequences</a>',
+           f'<a rel="next" href="{next_s["id"]}.html">Later sequence →</a>' if next_s else "<span></span>"]
+    first = frs[0]
+    player = ""
+    if len(frs) > 1:
+        player = f"""<div class="player" id="player">
+  <figure class="big"><img id="frame" src="../img/{first['id']}.jpg" width="720" height="486" alt="{esc(alt_text(first))}"></figure>
+  <div class="controls">
+    <button type="button" class="btn ghost" id="back" aria-label="Previous frame">◀</button>
+    <button type="button" class="btn" id="play">Play</button>
+    <button type="button" class="btn ghost" id="fwd" aria-label="Next frame">▶</button>
+    <label class="scrub">Frame <input type="range" id="scrub" min="1" max="{len(frs)}" value="1"></label>
+    <label>Speed <select id="speed"><option value="1">1 per second</option><option value="3" selected>3 per second</option><option value="6">6 per second</option></select></label>
+  </div>
+  <p class="frameinfo" id="frameinfo" aria-live="polite">Frame 1 of {len(frs)} · {first['t_true'].strftime('%H:%M:%S')} UTC</p>
+  <p><a id="framelink" href="../p/{first['id']}.html">Open this frame's page</a></p>
+</div>
+<script type="application/json" id="frames">{json.dumps(data)}</script>"""
+    else:
+        player = f'<figure class="big"><a href="../p/{first["id"]}.html"><img src="../img/{first["id"]}.jpg" width="720" height="486" alt="{esc(alt_text(first))}"></a></figure>'
+    return head(f"{label} · {TITLE}", f"A sequence of {len(frs)} MoonKAM photos: {label}, over {seq_places(s)}.", 1,
+                '<script src="../assets/seq.js?v=' + ASSET_VER + '" defer></script>\n', active="seq") + f"""<main id="main" class="sequence">
+<p class="crumbs"><a href="./">Sequences</a> · <a href="../d/{first['t_true'].date().isoformat()}.html">{first['t_true'].strftime('%-d %B %Y')}</a></p>
+<h1>{esc(label)}</h1>
+<p class="sub">{len(frs)} frame{'s' if len(frs) != 1 else ''} from request <code>{esc(first['request'])}</code>, over {esc(seq_places(s))}.
+Frames in a sequence were taken about 40 seconds apart as the spacecraft flew over the Moon.</p>
+<nav class="pager" aria-label="Other sequences">{''.join(nav)}</nav>
+<div class="seq-layout">
+  <section class="stage-dark">{player}</section>
+  <section class="where"><h2>Ground track</h2>{seq_track_svg(s)}
+  <p class="small">The line joins the picture centres; the ring marks the first frame.</p></section>
+</div>
+<section aria-labelledby="allf"><h2 id="allf">All frames</h2><ol class="grid">{strip}</ol></section>
+</main>
+""" + foot(1)
+
+
+def seq_index_page(seqs):
+    by_day = {}
+    for s in seqs:
+        by_day.setdefault(s["rows"][0]["t_true"].date(), []).append(s)
+    parts = []
+    for d, ss in sorted(by_day.items()):
+        cards = "".join(
+            f'<li><a href="{s["id"]}.html"><img src="../th/{s["rows"][len(s["rows"]) // 2]["id"]}.jpg" width="360" height="243" loading="lazy" decoding="async" alt="">'
+            f'<span class="cap"><strong>{len(s["rows"])} frame{"s" if len(s["rows"]) != 1 else ""}</strong> · {esc(s["rows"][0]["craft_name"])}'
+            f'{" " + esc(s["rows"][0]["cam"]) if s["rows"][0]["cam"] else ""} · {s["rows"][0]["t_true"].strftime("%H:%M")} UTC<br>{esc(seq_places(s))}</span></a></li>'
+            for s in ss)
+        parts.append(f'<section aria-labelledby="d{d.isoformat()}"><h2 id="d{d.isoformat()}">{d.strftime("%A %-d %B %Y")}</h2><ol class="grid seqgrid">{cards}</ol></section>')
+    return head(f"Sequences · {TITLE}", f"The {len(seqs)} sequences of MoonKAM photos: runs of frames taken about 40 seconds apart, each playable as a flipbook.", 1,
+                active="seq") + f"""<main id="main">
+<h1>Sequences</h1>
+<p class="sub">Each class request produced a run of frames taken about 40 seconds apart as Ebb or Flow passed over the Moon.
+There are {len(seqs)} runs here; open one to play it as a flipbook and see its ground track.</p>
+{''.join(parts)}
+</main>
+""" + foot(1)
+
+
+# ---------- map ----------
+
+def map_page(rows, days):
+    counts = {}
+    for r in rows:
+        if r["feat"] and r["lon"] is not None:
+            counts[r["feat"]] = counts.get(r["feat"], 0) + 1
+    top = sorted(counts.items(), key=lambda x: (-x[1], x[0]))[:40]
+    places = "".join(f'<li><a href="index.html?feat={urllib.parse.quote(n)}">{esc(n)}</a> <span>{c}</span></li>' for n, c in top)
+    on_map = sum(1 for r in rows if r["lon"] is not None)
+    day_opts = "".join(f'<option value="{d.isoformat()}">{d.strftime("%-d %b")}</option>' for d, _ in days)
+    return head(f"Map · {TITLE}", f"Where on the Moon the {on_map:,} MoonKAM photos were taken, on an interactive map.", 0,
+                '<script src="assets/map.js?v=' + ASSET_VER + '" defer></script>\n', active="map") + f"""<main id="main" class="mappage">
+<h1>Where the photos were taken</h1>
+<p class="sub">Each dot is the centre of one of the {on_map:,} photos; the lines they form are the spacecraft's paths over the Moon.
+Select a spot to see the photos taken there. Drag to move; zoom with the buttons, a pinch, or Ctrl/⌘ and scroll.
+With the keyboard: arrow keys move, + and − zoom, Enter shows the photos at the centre.</p>
+<form class="filters compact" id="mapfilters" aria-label="Filter the map">
+  <label>Spacecraft<select name="craft"><option value="">Both</option><option value="A">Ebb</option><option value="B">Flow</option></select></label>
   <label>Day<select name="day"><option value="">All days</option>{day_opts}</select></label>
-  <label>Spacecraft<select name="craft"><option value="">Both</option><option value="A">Ebb (GRAIL-A)</option><option value="B">Flow (GRAIL-B)</option></select></label>
-  <label>Camera<select name="cam"><option value="">Any</option><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
   <label>In the picture<select name="view"><option value="">Anything</option><option value="surface">Moon surface only</option><option value="horizon">Horizon or space visible</option></select></label>
-  <label>Near a crater or feature<input name="feat" list="feats" placeholder="e.g. Tycho" autocomplete="off"></label>
-  <label>Catalogue<select name="group"><option value="">All photos</option><option value="1">Shown in the 2012 gallery</option><option value="12">Request known</option></select></label>
-  <label>Order<select name="sort"><option value="asc">Earliest first</option><option value="desc">Latest first</option></select></label>
-  <button type="reset" class="btn ghost">Clear</button>
-  <datalist id="feats"></datalist>
+  <span class="legend" aria-hidden="true"><i class="ebb"></i>Ebb <i class="flow"></i>Flow</span>
 </form>
-<p id="count" class="count" aria-live="polite">{n:,} photos</p>
-<ol id="grid" class="grid"></ol>
-<p class="more"><button id="more" class="btn" type="button" hidden>Show more</button></p>
-<noscript><p>The filterable grid needs JavaScript. Without it, browse <a href="d/">the photos day by day</a>.</p></noscript>
+<div class="mapwrap">
+  <canvas id="moonmap" width="1440" height="720" tabindex="0" role="img" aria-label="Map of the Moon with a dot for each photo. Use the list of places below the map for a text version."></canvas>
+  <div class="mapzoom"><button type="button" class="btn ghost" id="zin" aria-label="Zoom in">+</button><button type="button" class="btn ghost" id="zout" aria-label="Zoom out">−</button><button type="button" class="btn ghost" id="zreset">Reset</button></div>
+</div>
+<p id="mapcount" class="count" aria-live="polite"></p>
+<section id="picked" class="picked" aria-live="polite" hidden></section>
+<section aria-labelledby="placesh"><h2 id="placesh">Most-photographed places</h2>
+<p class="sub">The named craters and features nearest to the most photo centres. Each opens those photos in the grid.</p>
+<ol class="places">{places}</ol></section>
+<noscript><p>The map needs JavaScript; the list of places above works without it.</p></noscript>
 </main>
 """ + foot(0)
 
 
 def day_index_page(days):
     items = "".join(f'<li><a href="{d.isoformat()}.html">{d.strftime("%A %-d %B %Y")}</a>: {c:,} photos</li>' for d, c in days)
-    return head("Photos by day · " + TITLE, "MoonKAM photos of the Moon, listed by the day they were taken in 2012.", 1) + f"""<main id="main" class="prose">
+    return head("Photos by day · " + TITLE, "MoonKAM photos of the Moon, listed by the day they were taken in 2012.", 1, active="days") + f"""<main id="main" class="prose">
 <h1>Photos by day</h1>
 <ul class="daylist">{items}</ul>
 </main>
@@ -405,7 +656,7 @@ def day_page(d, rows, prev_d, next_d):
            '<a href="./">All days</a>',
            f'<a rel="next" href="{next_d.isoformat()}.html">{next_d.strftime("%-d %B")} →</a>' if next_d else "<span></span>"]
     title = d.strftime("%A %-d %B %Y")
-    return head(f"{title} · {TITLE}", f"{len(rows):,} MoonKAM photos of the Moon taken on {title} (UTC).", 1) + f"""<main id="main">
+    return head(f"{title} · {TITLE}", f"{len(rows):,} MoonKAM photos of the Moon taken on {title} (UTC).", 1, active="days") + f"""<main id="main">
 <h1>{title}</h1>
 <p class="count">{len(rows):,} photos, in the order they were taken (UTC). <a href="../index.html?day={d.isoformat()}">Filter this day</a></p>
 <nav class="pager" aria-label="Other days">{"".join(nav)}</nav>
@@ -414,8 +665,9 @@ def day_page(d, rows, prev_d, next_d):
 """ + foot(1)
 
 
-def sitemap(rows, days):
-    urls = ["", "about.html", "d/"] + [f"d/{d.isoformat()}.html" for d, _ in days] + [f"p/{r['id']}.html" for r in rows]
+def sitemap(rows, days, seqs):
+    urls = (["", "about.html", "map.html", "d/", "s/"] + [f"d/{d.isoformat()}.html" for d, _ in days]
+            + [f"s/{s['id']}.html" for s in seqs] + [f"p/{r['id']}.html" for r in rows])
     body = "".join(f"<url><loc>{SITE}{u}</loc></url>" for u in urls)
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{body}</urlset>\n'
 
@@ -424,7 +676,7 @@ def about_page(rows):
     n = len(rows)
     g1 = sum(r["group"] == "1" for r in rows)
     g2 = sum(r["group"] == "2" for r in rows)
-    return head("About · MoonKAM Photo Explorer", "Where these MoonKAM photos came from and how they were recovered.", 0) + f"""<main id="main" class="prose">
+    return head("About · MoonKAM Photo Explorer", "Where these MoonKAM photos came from and how they were recovered.", 0, active="about") + f"""<main id="main" class="prose">
 <h1>About these photos</h1>
 <p>This explorer makes the recovered MoonKAM pictures easy to browse: by day, spacecraft, camera and place on the Moon,
 each with its own page. It was built at the Internet Archive so the collection, rescued with help from Wayback Machine copies of
@@ -457,6 +709,15 @@ A small number of pictures tagged with students' names were left out of the publ
 spacecraft navigation and pointing data onto a Lunar Reconnaissance Orbiter (LRO) elevation model. On test pictures not used to
 build it, the model was off by about 0.3 to 4.6 km. It has not been peer reviewed. Flow did not record which camera took each picture;
 the model works it out from where the sky appears, and pictures with no sky are placed as camera 1.</p>
+
+<h2>Ways to explore</h2>
+<ul>
+<li><a href="index.html">Photos</a>: every picture in a grid, with filters. A photo page's Earlier and Later links (and the ← → keys) step through the results you came from.</li>
+<li><a href="map.html">Map</a>: the centre of every picture on a map of the Moon; select a spot to see the pictures taken there.</li>
+<li><a href="s/">Sequences</a>: the frames of one request, taken about 40 seconds apart, played as a flipbook with their ground track.
+Sequences are grouped by this site, not by the catalogue: same spacecraft, camera and request code, split wherever more than 10 minutes pass between frames.</li>
+<li><a href="d/">Days</a>: every picture, day by day.</li>
+</ul>
 
 <h2>Sources and copies</h2>
 <ul>
@@ -504,44 +765,56 @@ def main():
     ap.add_argument("--moon", help="equirectangular Moon map image")
     a = ap.parse_args()
     rows = load()
-    for d in ("p", "d", "data", "assets"):
+    for d in ("p", "d", "s", "data", "assets"):
         (PUB / d).mkdir(parents=True, exist_ok=True)
     have = convert_images(rows, a.src) if a.src else {r["id"] for r in rows if (PUB / "th" / f"{r['id']}.jpg").exists()}
     if a.moon:
         make_moon(a.moon)
+    total = len(rows)
     rows = [r for r in rows if r["id"] in have] if have else rows
-    if len(have) < len(load()):
-        print(f"warning: only {len(have)} photos have images; pages built for those", file=sys.stderr)
-    for f in ("style.css", "app.js", "internet-archive.png"):
+    if len(rows) < total:
+        print(f"warning: only {len(rows)} photos have images; pages built for those", file=sys.stderr)
+    for f in ("style.css", "app.js", "photo.js", "seq.js", "map.js", "internet-archive.png"):
         shutil.copy(ROOT / "src" / f, PUB / "assets" / f)
     for f in ("moonkam_catalogue_public.csv", "moonkam_footprints.csv"):
         shutil.copy(DATA / f, PUB / "data" / f)
 
+    seqs = make_sequences(rows)
     by_day = {}
     for r in rows:
         by_day.setdefault(r["t_true"].date(), []).append(r)
     for i, r in enumerate(rows):
         prev = rows[i - 1] if i else None
         nxt = rows[i + 1] if i + 1 < len(rows) else None
-        (PUB / "p" / f"{r['id']}.html").write_text(photo_page(r, prev, nxt, by_day[r["t_true"].date()]))
+        (PUB / "p" / f"{r['id']}.html").write_text(photo_page(r, prev, nxt, by_day[r["t_true"].date()], r["seq"]))
     days = [(d, len(v)) for d, v in sorted(by_day.items())]
-    (PUB / "index.html").write_text(index_page(rows, days))
+    (PUB / "index.html").write_text(index_page(rows, days, seqs))
     (PUB / "about.html").write_text(about_page(rows))
+    (PUB / "map.html").write_text(map_page(rows, days))
     dl = [d for d, _ in days]
     for i, d in enumerate(dl):
         (PUB / "d" / f"{d.isoformat()}.html").write_text(
             day_page(d, by_day[d], dl[i - 1] if i else None, dl[i + 1] if i + 1 < len(dl) else None))
     (PUB / "d" / "index.html").write_text(day_index_page(days))
-    (PUB / "sitemap.xml").write_text(sitemap(rows, days))
+    for f in (PUB / "s").glob("*.html"):
+        f.unlink()
+    for i, s in enumerate(seqs):
+        (PUB / "s" / f"{s['id']}.html").write_text(
+            seq_page(s, seqs[i - 1] if i else None, seqs[i + 1] if i + 1 < len(seqs) else None))
+    (PUB / "s" / "index.html").write_text(seq_index_page(seqs))
+    (PUB / "sitemap.xml").write_text(sitemap(rows, days, seqs))
 
-    # compact data for the grid: one array per photo
-    fields = ["id", "t", "day", "craft", "cam", "view", "feat", "group", "alt"]
+    # compact data for the grid and map: one array per photo
+    fields = ["id", "t", "day", "craft", "cam", "view", "feat", "group", "alt", "lon", "lat", "seq"]
+    seq_index = {s["id"]: i for i, s in enumerate(seqs)}
     out = []
     for r in rows:
         out.append([r["id"], r["t_true"].strftime("%H:%M:%S"), r["t_true"].date().isoformat(), r["craft"], r["cam"],
-                    1 if r["surface_only"] else 0, r["feat"] if r["lon"] is not None else "", int(r["group"]), alt_text(r)])
-    (PUB / "data" / "photos.json").write_text(json.dumps({"fields": fields, "rows": out}, separators=(",", ":")))
-    print(f"built {len(rows)} photo pages, {len(days)} days")
+                    1 if r["surface_only"] else 0, r["feat"] if r["lon"] is not None else "", int(r["group"]), alt_text(r),
+                    r["lon"], r["lat"], seq_index[r["seq"]["id"]]])
+    (PUB / "data" / "photos.json").write_text(json.dumps(
+        {"fields": fields, "rows": out, "seqs": [[s["id"], len(s["rows"])] for s in seqs]}, separators=(",", ":")))
+    print(f"built {len(rows)} photo pages, {len(days)} days, {len(seqs)} sequences")
 
 
 if __name__ == "__main__":

@@ -51,6 +51,14 @@
     count.textContent = list.length.toLocaleString("en-US") + (list.length === 1 ? " photo" : " photos");
     render();
     writeState();
+    remember();
+  }
+
+  // Let photo pages step through these results with Earlier/Later and the arrow keys.
+  function remember() {
+    try {
+      sessionStorage.setItem("mkList", JSON.stringify({ q: location.search, ids: list.map(function (r) { return r[0]; }) }));
+    } catch (e) { /* storage unavailable: photo pages fall back to time order */ }
   }
 
   function render() {
@@ -102,6 +110,10 @@
   }).catch(function () {
     count.textContent = "Could not load the photo list. Try reloading the page.";
   });
+
+  // Filters start folded on narrow screens.
+  var box = document.getElementById("filterbox");
+  if (box && window.matchMedia && window.matchMedia("(max-width: 700px)").matches && !location.search) box.open = false;
 
   var t;
   form.addEventListener("input", function () { clearTimeout(t); t = setTimeout(apply, 150); });
