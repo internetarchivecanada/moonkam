@@ -1,11 +1,11 @@
 # Security and accessibility checks
 
-**Status: not passing.** 2 of 3 checks have open items. Each one below has a recommended fix. Make the fixes, then re-run the explorer-checks skill. This file is replaced on every run.
+**Status: passing.** All three checks passed on 2026-12-02 at commit `800f7e2dce`. Nothing is open. Advisory items below are optional.
 
 | | |
 |---|---|
 | Explorer | https://github.com/internetarchivecanada/moonkam |
-| Commit | `ebc7254f02` on `explorer-checks` |
+| Commit | `800f7e2dce` on `explorer-checks` |
 | Date | 2026-12-02 |
 | Pages checked | `public/`, `public/about.html`, `public/p/a1-2012092-110154080.html`, `public/?group=1` |
 | Served from | repository root, served locally |
@@ -20,9 +20,18 @@
 
 | Check | Result | Must fix | Needs review | Advisory |
 |---|---|---:|---:|---:|
-| Code validity | Pass | 0 | 0 | 5 |
-| Code security | **Not passing** | 2 | 0 | 1 |
-| Accessibility (WCAG 2.2 AA) | **Not passing** | 4 | 0 | 0 |
+| Code validity | Pass | 0 | 0 | 0 |
+| Code security | Pass | 0 | 0 | 1 |
+| Accessibility (WCAG 2.2 AA) | Pass | 0 | 0 | 0 |
+
+## Standards met
+
+Checked December 2, 2026 at commit `800f7e2dce`, on the pages listed above:
+
+- **WCAG 2.2 Level AA**: every Level A and AA success criterion, by automated tests and a manual review of each criterion (checklists under each check below).
+- **WCAG 2.1 Level AA** and **WCAG 2.0 Level AA**, which WCAG 2.2 includes. 4.1.1 Parsing, dropped from 2.2 but still in 2.0 and 2.1, is covered by the code validity check (no HTML parse errors, no duplicate ids).
+- These are the web content requirements of **Section 508** (US federal; WCAG 2.0 AA) and **EN 301 549** clause 9 (WCAG 2.1 AA).
+- Security was checked against the OWASP Top 10:2025 risks and ASVS 5.0.0 chapters that apply to an explorer; each finding and checklist item names its category. That is not an ASVS verification at any level.
 
 ## What a pass means
 
@@ -34,40 +43,20 @@ No open items.
 
 ## Code security
 
-### `S-4ef1cb` Build dependency (Pillow) is not pinned
+No open items.
 
-- **Must fix** · found by review · OWASP A03:2025 · ASVS V15
-- **Where:** `repository root (no requirements.txt)`
-
-```text
-tools/build.py imports PIL; the studio venv has Pillow 13.0.0 installed by hand, but no file records the version, so pip-audit had nothing to check.
-```
-
-**Recommended fix:** Add requirements.txt with pillow==13.0.0 and say in README to install from it.
-
-### `S-26c204` Build does not check catalogue fields before writing them into pages
-
-- **Must fix** · found by review · OWASP A08:2025 · ASVS V2
-- **Where:** `tools/build.py:57-90 (load) and :236 (cam_line)`
-
-```text
-The camera value from the upstream CSV becomes part of the photo id (used in file names and hrefs) and is written unescaped into the Camera row of each photo page (cam_line when not Flow). Nothing checks that ids, cameras, times or request codes match their expected pattern.
-```
-
-**Recommended fix:** In load(), check each row: spacecraft in CRAFT, camera in {'', 'CAM1'..'CAM4'}, captured_utc matches the existing regex, request_code matches ^[0-9A-Z]{13}$, and the final id matches ^[ab][1-4]?-\d{7}-\d{9}$; stop the build with a message naming the bad row. Pass cam_line through esc() as well.
-
-<details><summary>Manual checklist (6 pass, 3 fail, 12 n/a)</summary>
+<details><summary>Manual checklist (9 pass, 0 fail, 12 n/a)</summary>
 
 | Item | Result | Note |
 |---|---|---|
 | No secrets | pass | gitleaks/scanner found nothing; the repo holds only build code, CSS/JS and two CSV data files. No config with keys. |
-| Untrusted data is escaped | fail | Client side clear (textContent / properties only). Server-side build escapes most CSV text with esc() but not the camera value in cam_line; see review finding on harvested data. |
+| Untrusted data is escaped | pass | Client side: textContent / DOM properties only. Build: every CSV-derived string on photo pages goes through esc() (html.escape, quote=True), including the camera value (fixed in 8484c07). |
 | URLs from data are safe | pass | No URL comes from data. External links are constants (REPO, RELEASE) in build.py; internal hrefs are built from the photo id. |
-| Harvested data is validated | fail | No field checks in load(); see review finding. |
+| Harvested data is validated | pass | check_row() in tools/build.py (8484c07) checks spacecraft, camera, capture time, request code, group, footprint status, orbit, image number and the resulting id against fixed patterns and stops the build naming the row. Tested with a camera value containing <script>: build stopped. |
 | Third-party code is pinned | n/a | No CDN or third-party scripts; app.js and style.css are served from the explorer. |
 | No mixed content | pass | All resources same-origin over HTTPS; external links are https. |
-| Dependencies are pinned and maintained | fail | Pillow unpinned (no requirements.txt); see review finding. Python 3.14 on the studio is supported. |
-| Dependencies have no known vulnerabilities | pass | No front-end libraries. Pillow 13.0.0 (studio) has no advisory listed at github.com/advisories as of 2026-12-02; pip-audit could not run without a requirements file, which the pinning fix adds. |
+| Dependencies are pinned and maintained | pass | requirements.txt pins pillow==13.0.0 (8484c07); Python 3.14 is supported. |
+| Dependencies have no known vulnerabilities | pass | pip-audit ran on requirements.txt (pillow==13.0.0) with no findings; no front-end libraries. |
 | Third parties a visitor's browser contacts | pass | None from the explorer's own code. The studio's Caddy may inject its analytics tag, which is the host's, not the repo's. |
 | What Pages publishes | n/a | Not served by GitHub Pages; served from the studio. public/ is gitignored. |
 | Server input is validated | n/a | Static files only; no server code. |
@@ -95,55 +84,9 @@ The camera value from the upstream CSV becomes part of the photo id (used in fil
 
 ## Accessibility (WCAG 2.2 AA)
 
-### `A-8b3f8f` Elements must meet minimum color contrast ratio thresholds
+No open items.
 
-- **Must fix** · found by axe-core 4.14.1 · WCAG 1.4.3
-- **Where:** `/public/ color-contrast`
-
-```text
-1 element(s): #more
-Fix any of the following:
-  Element has insufficient color contrast of 4.32 (foreground color: #ffffff, background color: #a86d00, font size: 12.0pt (16px), font weight: normal). Expected contrast ratio of 4.5:1
-```
-
-**Recommended fix:** Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds See https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI
-
-### `A-c79917` Page scrolls sideways at 320 px wide
-
-- **Must fix** · found by explorer-checks · WCAG 1.4.10
-- **Where:** `/public/about.html`
-
-```text
-24px wider than the viewport
-```
-
-**Recommended fix:** Let content wrap at narrow widths: max-width:100% on media and tables in a scrolling container, no fixed widths over 320px. Data tables may scroll inside their own container.
-
-### `A-fd12e1` Elements must meet minimum color contrast ratio thresholds
-
-- **Must fix** · found by axe-core 4.14.1 · WCAG 1.4.3
-- **Where:** `/public/p/a1-2012092-110154080.html color-contrast`
-
-```text
-1 element(s): .btn
-Fix any of the following:
-  Element has insufficient color contrast of 4.32 (foreground color: #ffffff, background color: #a86d00, font size: 12.0pt (16px), font weight: normal). Expected contrast ratio of 4.5:1
-```
-
-**Recommended fix:** Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds See https://dequeuniversity.com/rules/axe/4.14/color-contrast?application=axeAPI
-
-### `A-bf3078` Filter boxes and the Clear button have borders too faint to see (1.44:1)
-
-- **Must fix** · found by review · WCAG 1.4.11
-- **Where:** `src/style.css (.filters select, .filters input, .btn.ghost use --line)`
-
-```text
-Measured in the browser: select border rgb(217,215,207) on the filter panel #ffffff = 1.44:1; the control fill differs from the panel by 1.09:1. WCAG 1.4.11 needs 3:1 for the boundary that identifies a control.
-```
-
-**Recommended fix:** Add a --control-border token (#8a8984 light, 3.50:1 on #fff and 3.21:1 on #f6f5f1; #6e707b dark, 3.60:1 on #17181e) and use it for .filters select, .filters input and .btn.ghost borders in src/style.css. Also set ::placeholder colour to var(--muted).
-
-<details><summary>Manual checklist (33 pass, 3 fail, 16 n/a)</summary>
+<details><summary>Manual checklist (36 pass, 0 fail, 16 n/a)</summary>
 
 | Item | Result | Note |
 |---|---|---|
@@ -151,10 +94,10 @@ Measured in the browser: select border rgb(217,215,207) on the filter panel #fff
 | 1.3.1 Info and relationships | pass | One h1 per page, h2s on About and photo pages; grid is an ol; facts table uses th scope=row; filters are a form with role=search and each control wrapped in its label. |
 | 1.3.2 Meaningful sequence | pass | DOM order matches visual order; the photo page's two-column grid stacks facts then map. |
 | 1.4.1 Use of color | pass | No information carried by colour alone; links are underlined. |
-| 1.4.11 Non-text contrast | fail | Filter control borders 1.44:1; see review finding. Focus ring #0b5fff passes. |
+| 1.4.11 Non-text contrast | pass | Fixed in 7d465c6: control borders #8a8984 = 3.50:1 on the #fff panel (light), #6e707b = 3.60:1 on #17181e (dark). Focus ring #0b5fff / #8ab4ff. |
 | 1.4.4 Resize text / 1.4.12 Text spacing | pass | At 200% zoom the filters wrap and the grid drops to fewer columns; nothing clipped. |
-| 1.4.10 Reflow | fail | Index and photo page fit 320 px; About page 24 px too wide (A-c79917). |
-| 1.4.3 Contrast (minimum) | fail | Amber buttons (Show more, Download JPEG) 4.33:1, under 4.5 (A-8b3f8f, A-fd12e1). Muted text measured 6.70:1 light, 8.04:1 dark; links 5.43:1 light, 10.7:1 dark. |
+| 1.4.10 Reflow | pass | Index, About and photo pages fit 320 px in the re-run (About fixed by overflow-wrap: anywhere, 7d465c6). |
+| 1.4.3 Contrast (minimum) | pass | axe finds no contrast failure after 7d465c6: amber buttons now #8a5a00 behind white, 5.93:1. Muted text measured 6.70:1 light, 8.04:1 dark; links 5.43:1 light, 10.7:1 dark. |
 | 2.4.4 Link purpose | pass | Grid links contain the image alt plus caption; pager links say Earlier, Later and 'Picture n of N that day'. |
 | 2.4.6 Headings and labels | pass | Filter labels name what they filter (Day, Spacecraft, Camera, In the picture, Near a crater or feature, Catalogue, Order). |
 | 3.1.1 Language of page | pass | lang=en on every page. |
@@ -213,19 +156,19 @@ Measured in the browser: select border rgb(217,215,207) on the filter panel #fff
 
 ## Fixed since the last run
 
-- `A-df1fb0` Long link text on the About page does not wrap at 320 px
+- `A-8b3f8f` Elements must meet minimum color contrast ratio thresholds
+- `A-bf3078` Filter boxes and the Clear button have borders too faint to see (1.44:1)
+- `A-c79917` Page scrolls sideways at 320 px wide
+- `A-fd12e1` Elements must meet minimum color contrast ratio thresholds
+- `S-26c204` Build does not check catalogue fields before writing them into pages
+- `S-4ef1cb` Build dependency (Pillow) is not pinned
 
-## Advisory (6)
+## Advisory (1)
 
 Optional. These items never block a pass.
 
 | Id | Check | Item | Where | Reference | Suggestion |
 |---|---|---|---|---|---|
-| `V-c5de8e` | validity | No "Last updated" date and time in the footer's HTML | `public/index.html` |  | Write the line into the footer at build time, not by script, so it shows even if JavaScript fails: <p>Last updated <time datetime="2026-11-14T11:51-05:00">November 14, 2026, 11:51 AM EST</time></p>. Explorers are rebuilt as data arrives, so readers need to know how fresh the counts are. A best pract |
-| `V-d75d1d` | validity | Multiple imports on one line | `tools/build.py:17` |  | Split imports |
-| `V-0f85b0` | validity | `os` imported but unused | `tools/build.py:17` |  | Remove unused import: `os` |
-| `V-bb3307` | validity | Multiple statements on one line (semicolon) | `tools/build.py:116` |  | See https://docs.astral.sh/ruff/rules/ for this rule. |
-| `V-4629d7` | validity | Ambiguous variable name: `l` | `tools/build.py:219` |  | See https://docs.astral.sh/ruff/rules/ for this rule. |
 | `S-6b42ed` | security | No content-security-policy header | `https://wayback-labs.sf.archive.org/moonkam/` | A02:2025 · ASVS V3 | Set it; it limits the damage of any XSS that gets through; a <meta http-equiv> CSP works on static hosts. |
 
-<!-- explorer-checks:state {"passing": false, "date": "2026-12-02", "commit": "ebc7254f0235d13db9fd98060529d19f4cfd6c4e", "open": ["A-8b3f8f", "A-bf3078", "A-c79917", "A-fd12e1", "S-26c204", "S-4ef1cb"], "titles": {"A-c79917": "Page scrolls sideways at 320 px wide", "A-fd12e1": "Elements must meet minimum color contrast ratio thresholds", "A-8b3f8f": "Elements must meet minimum color contrast ratio thresholds", "A-bf3078": "Filter boxes and the Clear button have borders too faint to see (1.44:1)", "S-26c204": "Build does not check catalogue fields before writing them into pages", "S-4ef1cb": "Build dependency (Pillow) is not pinned"}} -->
+<!-- explorer-checks:state {"passing": true, "date": "2026-12-02", "commit": "800f7e2dceef54dde6961f08946f4dd69f14e432", "open": [], "titles": {}} -->
