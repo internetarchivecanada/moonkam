@@ -1,13 +1,13 @@
 # Security and accessibility checks
 
-**Status: passing.** All three checks passed on 2026-12-02 at commit `8f67586d33`. Nothing is open. Advisory items below are optional.
+**Status: passing.** All three checks passed on 2026-12-02 at commit `286385fa6f`. Nothing is open. Advisory items below are optional.
 
 | | |
 |---|---|
 | Explorer | https://github.com/internetarchivecanada/moonkam |
-| Commit | `8f67586d33` on `explorer-checks` |
+| Commit | `286385fa6f` on `explorer-checks` |
 | Date | 2026-12-02 |
-| Pages checked | `public/`, `public/about.html`, `public/p/a1-2012092-110154080.html`, `public/?group=1` |
+| Pages checked | `public/`, `public/about.html`, `public/p/a1-2012092-110154080.html`, `public/d/2012-03-15.html`, `public/d/`, `public/?group=1` |
 | Served from | repository root, served locally |
 | Live site (headers) | https://wayback-labs.sf.archive.org/moonkam/ |
 | Standard | WCAG 2.2 Level AA |
@@ -26,7 +26,7 @@
 
 ## Standards met
 
-Checked December 2, 2026 at commit `8f67586d33`, on the pages listed above:
+Checked December 2, 2026 at commit `286385fa6f`, on the pages listed above:
 
 - **WCAG 2.2 Level AA**: every Level A and AA success criterion, by automated tests and a manual review of each criterion (checklists under each check below).
 - **WCAG 2.1 Level AA** and **WCAG 2.0 Level AA**, which WCAG 2.2 includes. 4.1.1 Parsing, dropped from 2.2 but still in 2.0 and 2.1, is covered by the code validity check (no HTML parse errors, no duplicate ids).
@@ -90,7 +90,7 @@ No open items.
 
 | Item | Result | Note |
 |---|---|---|
-| 1.1.1 Non-text content | pass | Every thumbnail and full image has alt text built from spacecraft, camera, time, nearest feature and whether horizon or space is visible (not file names). Maps are role=img with aria-label giving the coordinates. The decorative moon dot is aria-hidden. |
+| 1.1.1 Non-text content | pass | Every thumbnail and full image has alt text built from spacecraft, camera, time, nearest feature and whether horizon or space is visible (not file names). Maps are role=img with aria-label giving the coordinates. The decorative moon dot is aria-hidden. The Internet Archive logo has alt="Internet Arc |
 | 1.3.1 Info and relationships | pass | One h1 per page, h2s on About and photo pages; grid is an ol; facts table uses th scope=row; filters are a form with role=search and each control wrapped in its label. |
 | 1.3.2 Meaningful sequence | pass | DOM order matches visual order; the photo page's two-column grid stacks facts then map. |
 | 1.4.1 Use of color | pass | No information carried by colour alone; links are underlined. |
@@ -126,7 +126,7 @@ No open items.
 | 2.2.1 Timing adjustable | n/a | No time limits. |
 | 2.3.1 Three flashes or below threshold | pass | Nothing flashes. |
 | 2.4.2 Page titled | pass | Index, About and each photo page have distinct titles (photo pages name spacecraft, camera and time). |
-| 2.4.5 Multiple ways | pass | Photo pages reachable from the filtered grid and by stepping Earlier/Later. |
+| 2.4.5 Multiple ways | pass | Photo pages are reached from the filterable grid, from the day pages (d/), by stepping Earlier/Later, and through sitemap.xml. |
 | 2.5.1 Pointer gestures | n/a | No gestures. |
 | 2.5.2 Pointer cancellation | pass | Native links and buttons act on release. |
 | 2.5.3 Label in name | pass | Accessible names are the visible labels. |
@@ -134,7 +134,7 @@ No open items.
 | 2.5.7 Dragging movements | n/a | No dragging. |
 | 3.1.2 Language of parts | pass | Feature names are proper nouns; no passages in other languages. |
 | 3.2.1 On focus | pass | Focus changes nothing. |
-| 3.2.3 Consistent navigation | pass | Same header nav (Photos, About) on every page. |
+| 3.2.3 Consistent navigation | pass | Same header (logo, Photos, Days, About) on every page. |
 | 3.2.4 Consistent identification | pass | Same names for the same things across pages. |
 | 3.2.6 Consistent help | pass | About link in the same header place on every page. |
 | 3.3.1 Error identification | pass | A filter with no matches shows '0 photos' in text; a failed data load shows a text message. |
@@ -149,8 +149,8 @@ No open items.
 
 | Id | Item | Where | Why cleared |
 |---|---|---|---|
-| `A-bd24b1` | Elements must meet minimum color contrast ratio thresholds | `/public/p/a1-2012092-110154080.html color-contrast` | axe could not see the background because the .small paragraph sits under the SVG map. Measured: text #55565c on page #f6f5f1 is 6.70:1 in light mode. |
-| `A-1e9686` | Elements must meet minimum color contrast ratio thresholds (dark mode) | `/public/p/a1-2012092-110154080.html color-contrast (dark mode)` | Same element in dark mode. Measured: #a9a8a2 on #0e0f13 is 8.04:1. |
+| `A-bd24b1` | Elements must meet minimum color contrast ratio thresholds | `/public/p/a1-2012092-110154080.html color-contrast` | axe could not see the background because the SVG maps overlap the right column. Measured in light mode: .small text #55565c on #f6f5f1 = 6.70:1; the 'Original file' cell is #1d1d1f on #f6f5f1 (about 15.6:1) with its link #8a5a00 at 5.43:1. |
+| `A-1e9686` | Elements must meet minimum color contrast ratio thresholds (dark mode) | `/public/p/a1-2012092-110154080.html color-contrast (dark mode)` | Same elements in dark mode: .small #a9a8a2 on #0e0f13 = 8.04:1; cell text #ecebe6 on #0e0f13 (about 16:1); link #f2b84b = 10.7:1. |
 
 </details>
 
@@ -171,4 +171,4 @@ Optional. These items never block a pass.
 |---|---|---|---|---|---|
 | `S-6b42ed` | security | No content-security-policy header | `https://wayback-labs.sf.archive.org/moonkam/` | A02:2025 · ASVS V3 | Set it; it limits the damage of any XSS that gets through; a <meta http-equiv> CSP works on static hosts. |
 
-<!-- explorer-checks:state {"passing": true, "date": "2026-12-02", "commit": "8f67586d33f449d95bf6cc6e55f3be8eedbe84ea", "open": [], "titles": {}} -->
+<!-- explorer-checks:state {"passing": true, "date": "2026-12-02", "commit": "286385fa6f04b1c21ab4ae129a7bc68f5f6b9cd5", "open": [], "titles": {}} -->
