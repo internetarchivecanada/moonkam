@@ -201,12 +201,18 @@ def head(title, desc, depth, extra=""):
 """
 
 
+BUILT = dt.datetime.now().astimezone().replace(second=0, microsecond=0)
+
+
 def foot(depth):
-    return """<footer class="site">
+    built = (f'<time datetime="{BUILT.isoformat()}">{BUILT.strftime("%B %-d, %Y, %-I:%M %p")} '
+             f'{BUILT.strftime("%Z")}</time>')
+    return f"""<footer class="site">
   <p>Photos: NASA / Caltech-JPL / MIT / Sally Ride Science, GRAIL MoonKAM, 2012 (public domain).
   Recovered and catalogued in 2026 by Swapnil Tamse (<a href="https://github.com/swapniltamse/moonkam-archive">moonkam-archive</a>, catalogue CC BY 4.0).
   Moon map: NASA Scientific Visualization Studio, CGI Moon Kit (LRO data).
   An independent explorer from the Internet Archive; not affiliated with or endorsed by NASA.</p>
+  <p>Last updated {built}</p>
 </footer>
 </body>
 </html>

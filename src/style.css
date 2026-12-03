@@ -72,4 +72,4 @@ main { max-width: 1280px; margin: 0 auto; padding: 1.5rem clamp(16px, 4vw, 40px)
 .prose h2 { font-size: 1.2rem; margin-top: 2rem; }
 
 footer.site { border-top: 1px solid var(--line); padding: 1.2rem clamp(16px, 4vw, 40px) 2rem; color: var(--muted); font-size: .85rem; }
-footer.site p { max-width: 1280px; margin: 0 auto; }
+footer.site p { max-width: 1280px; margin: 0 auto .4rem; }
