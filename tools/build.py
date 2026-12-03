@@ -201,6 +201,9 @@ def head(title, desc, depth, extra=""):
 """
 
 
+# Accessibility statement: update the date after each passing /explorer-checks re-run;
+# remove the note if a run stops passing.
+A11Y_CHECKED = dt.date(2026, 12, 2)
 BUILT = dt.datetime.now().astimezone().replace(second=0, microsecond=0)
 
 
@@ -213,6 +216,12 @@ def foot(depth):
   Moon map: NASA Scientific Visualization Studio, CGI Moon Kit (LRO data).
   An independent explorer from the Internet Archive; not affiliated with or endorsed by NASA.</p>
   <p>Last updated {built}</p>
+<!-- explorer-checks:note -->
+<p class="explorer-checks-note" style="font-size:clamp(0.8333rem, 0.875em, 1rem);margin:1em 0 0">
+  Meets WCAG 2.2 Level AA accessibility (and WCAG 2.1 AA and 2.0 AA), checked
+  <time datetime="{A11Y_CHECKED.isoformat()}">{A11Y_CHECKED.strftime("%B %-d, %Y")}</time> by automated tests and manual review.
+</p>
+<!-- /explorer-checks:note -->
 </footer>
 </body>
 </html>
