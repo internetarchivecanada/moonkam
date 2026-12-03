@@ -57,9 +57,10 @@ main { max-width: 1280px; margin: 0 auto; padding: 1.5rem clamp(16px, 4vw, 40px)
 .facts th { color: var(--muted); font-weight: 600; width: 38%; }
 .where h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
 .locator { width: 100%; height: auto; display: block; border-radius: 6px; background: #000; }
-.locator .grid line { stroke: rgba(255,255,255,.18); stroke-width: .4; }
-.locator .fp { fill: rgba(255,122,61,.35); stroke: #ff7a3d; stroke-width: 1; }
-.locator .ring { fill: none; stroke: #ff7a3d; stroke-width: 1.6; }
+.locator.zoom { margin-top: .6rem; aspect-ratio: 5 / 3; }
+.locator .grid line { stroke: rgba(255,255,255,.18); stroke-width: .4; vector-effect: non-scaling-stroke; }
+.locator .fp { fill: rgba(255,122,61,.35); stroke: #ff7a3d; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.locator .ring { fill: none; stroke: #ff7a3d; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .locator .ring.sub { stroke-dasharray: 2 2; }
 .locator .dot { fill: #fff; }
 .small { font-size: .85rem; color: var(--muted); }

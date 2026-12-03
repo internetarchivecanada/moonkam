@@ -22,7 +22,7 @@ PUB = ROOT / "public"
 DATA = ROOT / "data"
 REPO = "https://github.com/swapniltamse/moonkam-archive"
 RELEASE = REPO + "/releases/tag/v1.0"
-ASSET_VER = "1"
+ASSET_VER = "2"
 
 CRAFT = {"GRAIL-A (Ebb)": ("A", "Ebb"), "GRAIL-B (Flow)": ("B", "Flow")}
 GROUPS = {"1": "Shown in the 2012 public gallery", "2": "Request known", "3": "Not yet identified"}
@@ -181,9 +181,13 @@ def lonlat(lon, lat):
     return f"{abs(lat):.2f}° {'N' if lat >= 0 else 'S'}, {abs(lon):.2f}° {'E' if lon >= 0 else 'W'}"
 
 
-def moon_svg(r):
-    """Small equirectangular locator: footprint outline + centre dot over the Moon map."""
+def moon_svg(r, zoom=False):
+    """Equirectangular locator: footprint outline + centre dot over the Moon map.
+    zoom=True crops to a 40° x 24° window around the picture (wider near the poles)."""
     W, H = 360, 180
+    lon0, lat0 = (r["lon"], r["lat"]) if r["lon"] is not None else (r["sub_lon"], r["sub_lat"])
+    if zoom and lon0 is None:
+        return ""
     def xy(lon, lat):
         return (lon + 180) / 360 * W, (90 - lat) / 180 * H
     parts = []
@@ -199,7 +203,18 @@ def moon_svg(r):
         parts.append(f'<circle cx="{x:.2f}" cy="{y:.2f}" r="5" class="ring sub"/>')
     label = ("Map of the Moon marking where this picture was taken, " + lonlat(r["lon"], r["lat"])) if r["lon"] is not None \
         else "Map of the Moon marking the point below the spacecraft; the centre of this picture is off the Moon"
-    return f"""<svg class="locator" viewBox="0 0 {W} {H}" role="img" aria-label="{esc(label)}">
+    vb = f"0 0 {W} {H}"
+    if zoom:
+        import math
+        w = min(360, 40 / max(0.15, math.cos(math.radians(lat0))))
+        h = 24
+        cx, cy = xy(lon0, lat0)
+        x0 = min(max(cx - w / 2, 0), W - w)
+        y0 = min(max(cy - h / 2, 0), H - h)
+        vb = f"{x0:.2f} {y0:.2f} {w:.2f} {h}"
+        label = "Close-up of the same map"
+        parts = [p.replace('r="5"', 'r="1.2"').replace('r="1.6"', 'r=".4"').replace('stroke-width', 'data-sw') for p in parts]
+    return f"""<svg class="locator{' zoom' if zoom else ''}" viewBox="{vb}" preserveAspectRatio="none" role="img" aria-label="{esc(label)}">
 <image href="../assets/moon.jpg" x="0" y="0" width="{W}" height="{H}" preserveAspectRatio="none"/>
 <g class="grid">{''.join(f'<line x1="{(l+180)/360*W:.1f}" y1="0" x2="{(l+180)/360*W:.1f}" y2="{H}"/>' for l in range(-150,181,30))}{''.join(f'<line x1="0" y1="{(90-b)/180*H:.1f}" x2="{W}" y2="{(90-b)/180*H:.1f}"/>' for b in range(-60,61,30))}</g>
 {''.join(parts)}
@@ -256,6 +271,7 @@ def photo_page(r, prev, nxt, day_rows):
   <div class="where">
     <h2>Where on the Moon</h2>
     {moon_svg(r)}
+    {moon_svg(r, zoom=True)}
     <p class="small">The outline is the computed ground area of the picture and the dot is its centre, from the footprint model in
     <a href="{REPO}#footprints-added-nov-2026-terrain-version-nov-17">moonkam-archive</a> (NASA navigation and pointing data, LRO terrain).
     The model's tested error is about 1 to 5 km; it has not been peer reviewed.</p>
