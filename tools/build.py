@@ -29,7 +29,7 @@ PUB = ROOT / "public"
 DATA = ROOT / "data"
 REPO = "https://github.com/swapniltamse/moonkam-archive"
 RELEASE = REPO + "/releases/tag/v1.0"
-ASSET_VER = "2"
+ASSET_VER = "3"
 
 CRAFT = {"GRAIL-A (Ebb)": ("A", "Ebb"), "GRAIL-B (Flow)": ("B", "Flow")}
 GROUPS = {"1": "Shown in the 2012 public gallery", "2": "Request known", "3": "Not yet identified"}
